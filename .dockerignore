@@ -1,0 +1,13 @@
+.venv/
+venv/
+.git/
+.env
+escrow_bot/.env
+*.db
+*.sqlite
+*.sqlite3
+logs/
+escrow_bot/logs/
+__pycache__/
+*.pyc
+.pytest_cache/
