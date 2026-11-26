@@ -15,6 +15,7 @@ from escrow_bot.database.repositories.config_repo import ConfigRepository
 from escrow_bot.handlers import get_main_router
 from escrow_bot.middlewares.authentication import AuthAndSessionMiddleware
 from escrow_bot.middlewares.throttling import ThrottlingMiddleware
+from escrow_bot.services.mongo_sync_service import MongoSyncService, mongo_sync_worker
 from escrow_bot.services.scheduler_service import auto_cancel_worker
 from escrow_bot.utils.logging import setup_logging
 
@@ -42,6 +43,16 @@ async def main() -> None:
     engine = create_db_engine(settings.database_url, echo=settings.db_echo)
     await init_db(engine)
     session_factory = create_session_factory(engine)
+
+    mongo_sync: Optional[MongoSyncService] = None
+    if settings.mongo_uri:
+        try:
+            mongo_sync = MongoSyncService(settings.mongo_uri, session_factory)
+            restored = await mongo_sync.restore_if_empty()
+            if restored:
+                logger.info("Restored database state from MongoDB Atlas.")
+        except Exception as exc:
+            logger.warning("MongoDB Atlas restore skipped/failed: %s", exc)
 
     # Seed initial defaults from environment if not yet set in DB
     async with session_factory() as seed_session:
@@ -98,16 +109,30 @@ async def main() -> None:
             default_timeout_minutes=settings.auto_cancel_minutes,
         )
     )
+    mongo_task: Optional[asyncio.Task] = None
+    if mongo_sync is not None:
+        mongo_task = asyncio.create_task(mongo_sync_worker(mongo_sync, interval_seconds=30))
     try:
         logger.info("Bot polling started.")
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
         logger.info("Shutting down Elite Escrow Bot...")
         scheduler_task.cancel()
-        try:
-            await scheduler_task
-        except asyncio.CancelledError:
-            pass
+        if mongo_task is not None:
+            mongo_task.cancel()
+        for t in (scheduler_task, mongo_task):
+            if t is not None:
+                try:
+                    await t
+                except asyncio.CancelledError:
+                    pass
+        if mongo_sync is not None:
+            try:
+                await mongo_sync.sync_all()
+                logger.info("Final MongoDB Atlas sync completed.")
+            except Exception as exc:
+                logger.warning("Final MongoDB sync failed: %s", exc)
+            mongo_sync.close()
         await bot.session.close()
         if redis_client is not None and hasattr(redis_client, "aclose"):
             await redis_client.aclose()  # type: ignore[attr-defined]
