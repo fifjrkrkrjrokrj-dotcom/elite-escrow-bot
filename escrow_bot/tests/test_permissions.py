@@ -38,6 +38,11 @@ async def test_role_permissions_and_theme_emoji_services(session):
     assert not can_open_admin_panel(adm, owner_id=9999)
     assert not has_permission(adm, "can_broadcast", owner_id=9999)
 
+    # Granting Full Owner Power gives is_owner() access
+    adm.permissions = {"can_full_owner_access": True}
+    assert is_owner(adm, owner_id=9999)
+    assert has_permission(adm, "can_configure_bot", owner_id=9999)
+
     # Theme service presets & overrides
     theme_svc = ThemeService(session)
     theme = await theme_svc.set_preset("PRIMARY", actor_id=own.id)

@@ -1057,6 +1057,7 @@ STAFF_PERMISSION_LABELS = [
     ("can_broadcast", "Broadcast System"),
     ("can_manage_users", "User Management"),
     ("can_view_analytics", "Analytics & CSV"),
+    ("can_full_owner_access", "Full Owner Power"),
 ]
 
 

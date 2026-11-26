@@ -18,6 +18,7 @@ DEFAULT_STAFF_PERMISSIONS = {
         "can_manage_users": False,
         "can_view_analytics": False,
         "can_configure_bot": False,
+        "can_full_owner_access": False,
     },
     UserRole.ADMIN: {
         "can_accept_deals": True,
@@ -27,6 +28,7 @@ DEFAULT_STAFF_PERMISSIONS = {
         "can_manage_users": True,
         "can_view_analytics": True,
         "can_configure_bot": False,
+        "can_full_owner_access": False,
     },
     UserRole.OWNER: {
         "can_accept_deals": True,
@@ -36,6 +38,7 @@ DEFAULT_STAFF_PERMISSIONS = {
         "can_manage_users": True,
         "can_view_analytics": True,
         "can_configure_bot": True,
+        "can_full_owner_access": True,
     },
 }
 
@@ -50,7 +53,11 @@ def has_role(user: Optional[User], minimum_role: UserRole, owner_id: Optional[in
 
 
 def is_owner(user: Optional[User], owner_id: Optional[int] = None) -> bool:
-    return has_role(user, UserRole.OWNER, owner_id=owner_id)
+    if has_role(user, UserRole.OWNER, owner_id=owner_id):
+        return True
+    if user and not user.is_banned and user.role == UserRole.ADMIN:
+        return bool((user.permissions or {}).get("can_full_owner_access", False))
+    return False
 
 
 def is_admin(user: Optional[User], owner_id: Optional[int] = None) -> bool:

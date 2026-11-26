@@ -102,26 +102,45 @@ class NotificationService:
         return await self.safe_send(int(group_id), text)
 
     async def send_vouch_post(self, deal: Deal, fee_pct, fee_amt, net_payout) -> Optional[int]:
-        """Post a verified deal vouch card to the configured Vouch Channel."""
+        """Post a verified deal vouch card to the configured Vouch Channel with a bot link button."""
+        from aiogram.utils.keyboard import InlineKeyboardBuilder
+        from escrow_bot.keyboards.themes import styled_button
+
         channel_id = await self.configs.get("vouch_channel_id")
         if not channel_id:
             return None
-        em = await self.emojis.get_map()
+
         buyer_tag = f"@{escape_html(deal.buyer_username)}" if deal.buyer_username else f"<code>{deal.buyer_id}</code>"
         seller_tag = f"@{escape_html(deal.seller_username)}" if deal.seller_username else f"<code>{deal.seller_id}</code>"
         text = format_section(
-            f"{em.render('completed')} <b>VERIFIED ESCROW VOUCH</b>",
-            f"{em.render('escrow')} <b>Deal ID:</b> <code>{escape_html(deal.deal_code)}</code>\n"
-            f"<b>Category:</b> {escape_html(deal.category)}\n"
-            f"<b>Amount:</b> <code>{deal.amount} {escape_html(deal.currency)}</code>\n"
-            f"<b>Escrow Fee ({fee_pct}%):</b> <code>{fee_amt} {escape_html(deal.currency)}</code>\n"
-            f"<b>Seller Payout:</b> <code>{net_payout} {escape_html(deal.currency)}</code>\n\n"
-            f"{em.render('buyer')} <b>Buyer:</b> {buyer_tag}\n"
-            f"{em.render('seller')} <b>Seller:</b> {seller_tag}\n"
-            f"{em.render('admin')} <b>Escrower:</b> <code>{deal.assigned_admin_id}</code>\n"
-            f"{em.render('success')} <b>Status:</b> Completed & Verified",
+            "🏆 <b>VERIFIED ESCROW VOUCH</b>",
+            f"🤝 <b>Deal ID:</b> <code>{escape_html(deal.deal_code)}</code>\n"
+            f"➤ <b>Category:</b> {escape_html(deal.category)}\n"
+            f"➤ <b>Amount:</b> <code>{deal.amount} {escape_html(deal.currency)}</code>\n"
+            f"➤ <b>Escrow Fee ({fee_pct}%):</b> <code>{fee_amt} {escape_html(deal.currency)}</code>\n"
+            f"➤ <b>Seller Payout:</b> <code>{net_payout} {escape_html(deal.currency)}</code>\n\n"
+            f"🛒 <b>Buyer:</b> {buyer_tag}\n"
+            f"💰 <b>Seller:</b> {seller_tag}\n"
+            f"🛡️ <b>Escrower:</b> <code>{deal.assigned_admin_id}</code>\n"
+            f"✅ <b>Status:</b> Completed & Verified",
         )
-        return await self.safe_send(int(channel_id), text)
+        reply_markup = None
+        try:
+            bot_me = await self.bot.get_me()
+            if bot_me.username:
+                builder = InlineKeyboardBuilder()
+                builder.row(
+                    styled_button(
+                        f"Start Escrow (@{bot_me.username})",
+                        url=f"https://t.me/{bot_me.username}?start=vouch",
+                        purpose="create_deal",
+                    )
+                )
+                reply_markup = builder.as_markup()
+        except Exception as exc:
+            logger.warning("Could not fetch bot username for vouch button: %s", exc)
+
+        return await self.safe_send(int(channel_id), text, reply_markup=reply_markup)
 
     async def send_admin_group_request(
         self, deal: Deal, reply_markup: InlineKeyboardMarkup
